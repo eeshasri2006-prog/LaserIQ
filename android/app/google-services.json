@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "957998275821",
+    "project_id": "laseriq-3a854",
+    "storage_bucket": "laseriq-3a854.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:957998275821:android:f99bf8d6cbbb27e42580e4",
+        "android_client_info": {
+          "package_name": "com.example.laseriq_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBhijWRosSbRWg1zeIV1SRamxNIKL4U2YM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
