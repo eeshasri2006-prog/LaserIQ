@@ -43,7 +43,7 @@ function detectStack() {
   const hasFile = (name) => relFiles.some((f) => f === name || f.endsWith(`/${name}`));
   const hasExt = (ext) => relFiles.some((f) => f.endsWith(ext));
 
-  const frameworks = [];
+  const frameworks = new Set();
   const languages = new Set();
   const databases = new Set();
   const authMechanisms = new Set();
@@ -161,7 +161,7 @@ function detectStack() {
   const inventory = {
     detectedAt: new Date().toISOString(),
     rootPath: ROOT,
-    frameworks: frameworks.length ? frameworks : ['Custom / Unknown'],
+    frameworks: frameworks.size ? [...frameworks] : ['Custom / Unknown'],
     languages: [...languages],
     apiArchitecture,
     authenticationMechanisms: [...authMechanisms],
