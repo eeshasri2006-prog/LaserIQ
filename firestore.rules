@@ -1,0 +1,455 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Laser IQ Medical Healthcare App)
+// ===============================================================
+//
+// Collection: users/{uid}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - uid: string (required on create, immutable, must equal uid)
+//   - name: string (required on create, 1..120 chars; <= 120 chars on update)
+//   - email: string (required on create, valid email, <= 254 chars)
+//   - role: string (optional/required 'doctor' - only 'doctor' allowed, immutable if set)
+//   - phone: string | null (optional, <= 30 chars)
+//   - clinicName: string | null (optional, <= 120 chars)
+//   - notifications: bool (optional)
+//   - createdAt: timestamp (required on create, immutable if already set)
+//   - updatedAt: timestamp (required)
+//   (No 'password' field permitted anywhere)
+//
+// Collection: users/{uid}/patients/{patientId}
+// Document ID: Auto-generated patient document ID
+// Fields:
+//   - id: string (required, immutable, must equal patientId)
+//   - name: string (required, 1..120 chars)
+//   - age: number (required, 1..120)
+//   - gender: string (required, 1..30 chars)
+//   - risk: string (required, 'Low' | 'Medium' | 'High')
+//   - riskScore: number (required, 0..100)
+//   - sessions: number (required, 0..500)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//   - contact, altContact: string | null (optional, <= 30 chars)
+//   - systemicHealth, nutrition, oralHygiene, defectType, biotype,
+//     procedureType, laserType: string | null (optional, <= 120 chars)
+//   - smokingStatus, alcoholConsumption, diseaseSeverity, healingRate,
+//     bleedingOnProbing, furcationInvolvement, mobilityGrade: string | null (optional, <= 60 chars)
+//   - medicationHistory, previousTreatment: string | null (optional, <= 500 chars)
+//   - lastVisit, imageAnalysisDate, reportDate: string | null (optional, <= 40 chars)
+//   - pocketDepth: string (<= 40 chars) | number (0..20) | null (optional)
+//   - boneLoss: string (<= 40 chars) | number (0..100) | null (optional)
+//   - healingScore: number | null (optional, 0..100)
+//   - recommendedSessions: number | null (optional, 0..100)
+//   - estimatedWeeks: number | null (optional, 0..104)
+//   - explanationViewed, treatmentReportGenerated, summaryGenerated: bool | null (optional)
+//   - imageUrls: list<url string> | null (optional, size <= 50)
+//   - lastImageUrl: url string | null (optional, <= 2048 chars)
+//   - lastImageBase64: string | null (optional, <= 960000 chars)
+//   - imageAnalysis: string | null (optional, <= 20000 chars)
+//   - recommendations: list<string> | null (optional, size <= 20)
+//   - laserParameters: map | null (optional, strict clinical keys only)
+//   - wavelength, power, spotSize, deviceEfficiency, targetDepth,
+//     energy, fluence: string | null (optional, <= 40 chars)
+//   - beamType: string | null (optional, <= 60 chars)
+//   - applicationMode: string | null (optional, <= 120 chars)
+//   - exposureSeconds: number | null (optional, 0..3600)
+//
+// Collection: users/{uid}/patients/{patientId}/sessions/{sessionId}
+// Document ID: Auto-generated session document ID
+// Fields:
+//   - id: string (required, must equal sessionId)
+//   - patientId: string (required, must equal patientId)
+//   - timestamp: timestamp (required)
+//   - date: string | null (optional, <= 40 chars)
+//   - sessionNumber: number | null (optional, 1..1000)
+//   - procedure, laserType, applicationMode: string | null (optional, <= 120 chars)
+//   - beamType: string | null (optional, <= 60 chars)
+//   - wavelength, power, spotSize, deviceEfficiency, targetDepth,
+//     energy, fluence: string | null (optional, <= 40 chars)
+//   - exposureSeconds: number | null (optional, 0..3600)
+//   - notes: string | null (optional, <= 2000 chars)
+//
+// Collection: users/{uid}/patients/{patientId}/analyses/{analysisId}
+// Document ID: Auto-generated analysis document ID
+// Fields:
+//   - id: string (required, must equal analysisId)
+//   - patientId: string (required, must equal patientId)
+//   - timestamp: timestamp (required)
+//   - type: string | null (optional, <= 60 chars)
+//   - date: string | null (optional, <= 40 chars)
+//   - diseaseSeverity, healingRate: string | null (optional, <= 60 chars)
+//   - estimatedWeeks: number | null (optional, 0..104)
+//   - recommendedSessions: number | null (optional, 0..100)
+//   - healingScore: number | null (optional, 0..100)
+//   - riskFactors: list<string> | null (optional, size <= 20)
+//   - recommendations: list<string> | null (optional, size <= 20)
+//   - laserParameters: map | null (optional, strict clinical keys only)
+//   - imageUrl: url string | null (optional, <= 2048 chars)
+//   - imageBase64: string | null (optional, <= 960000 chars)
+//   - report: string | null (optional, <= 20000 chars)
+//   - note: string | null (optional, <= 1000 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    // Helper Functions
+    // ---------------------------------------------------------------
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user is the verified-email doctor owning the path
+    function isVerifiedDoctor(uid) {
+      return isAuthenticated() &&
+             request.auth.token.email_verified == true &&
+             request.auth.uid == uid;
+    }
+
+    // Ensure no document ever stores a 'password' field
+    function hasNoPasswordField(data) {
+      return !('password' in data);
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate document contains only allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 254 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate HTTP/HTTPS URL format and length
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() > 0 &&
+             url.size() <= 2048 &&
+             (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate optional/nullable string field with max length
+    function isOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validate optional/nullable boolean field
+    function isOptionalNullableBool(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is bool;
+    }
+
+    // Validate optional/nullable number within [minVal, maxVal]
+    function isOptionalNullableNumberRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number &&
+              data[field] >= minVal &&
+              data[field] <= maxVal);
+    }
+
+    // Validate list of strings with max list size and element length bounds
+    function isValidStringList(listVal, maxItems, maxItemLen) {
+      return listVal is list &&
+             listVal.size() <= maxItems &&
+             (listVal.size() == 0 ||
+              (listVal[0] is string &&
+               listVal[0].size() <= maxItemLen &&
+               listVal[listVal.size() - 1] is string &&
+               listVal[listVal.size() - 1].size() <= maxItemLen));
+    }
+
+    // Validate list of URL strings (e.g. imageUrls) with max list size
+    function isValidUrlList(listVal, maxItems) {
+      return listVal is list &&
+             listVal.size() <= maxItems &&
+             (listVal.size() == 0 ||
+              (isValidUrl(listVal[0]) &&
+               isValidUrl(listVal[listVal.size() - 1])));
+    }
+
+    // Validate clinical laserParameters map structure and bounds
+    function isValidLaserParameters(params) {
+      return params is map &&
+             hasOnlyAllowedFields(params, [
+               'wavelength', 'power', 'beamType', 'spotSize',
+               'exposureSeconds', 'applicationMode', 'deviceEfficiency',
+               'targetDepth', 'energy', 'fluence'
+             ]) &&
+             isOptionalNullableString(params, 'wavelength', 40) &&
+             isOptionalNullableString(params, 'power', 40) &&
+             isOptionalNullableString(params, 'beamType', 60) &&
+             isOptionalNullableString(params, 'spotSize', 40) &&
+             isOptionalNullableNumberRange(params, 'exposureSeconds', 0, 3600) &&
+             isOptionalNullableString(params, 'applicationMode', 120) &&
+             isOptionalNullableString(params, 'deviceEfficiency', 40) &&
+             isOptionalNullableString(params, 'targetDepth', 40) &&
+             isOptionalNullableString(params, 'energy', 40) &&
+             isOptionalNullableString(params, 'fluence', 40);
+    }
+
+    // ---------------------------------------------------------------
+    // Domain Validators (Used in BOTH create and update rules)
+    // ---------------------------------------------------------------
+
+    function isValidUserProfile(data, uid) {
+      return hasNoPasswordField(data) &&
+             hasOnlyAllowedFields(data, [
+               'uid', 'name', 'email', 'role', 'phone',
+               'clinicName', 'notifications', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('uid' in data) || (data.uid is string && data.uid == uid)) &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254 && (data.email.size() == 0 || isValidEmail(data.email)))) &&
+             (!('role' in data) || (data.role is string && data.role == 'doctor')) &&
+             isOptionalNullableString(data, 'phone', 30) &&
+             isOptionalNullableString(data, 'clinicName', 120) &&
+             isOptionalNullableBool(data, 'notifications') &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             ('updatedAt' in data && data.updatedAt is timestamp);
+    }
+
+    function isValidPatient(data, patientId) {
+      return hasNoPasswordField(data) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'name', 'age', 'gender', 'contact', 'altContact',
+               'systemicHealth', 'smokingStatus', 'alcoholConsumption',
+               'medicationHistory', 'nutrition', 'oralHygiene',
+               'previousTreatment', 'risk', 'riskScore', 'lastVisit',
+               'pocketDepth', 'boneLoss', 'defectType', 'biotype',
+               'bleedingOnProbing', 'furcationInvolvement', 'mobilityGrade',
+               'procedureType', 'laserType',
+               'diseaseSeverity', 'healingScore', 'healingRate',
+               'estimatedWeeks', 'recommendedSessions', 'sessions',
+               'recommendations', 'laserParameters',
+               'wavelength', 'power', 'beamType', 'spotSize',
+               'exposureSeconds', 'applicationMode', 'deviceEfficiency',
+               'targetDepth', 'energy', 'fluence',
+               'explanationViewed', 'treatmentReportGenerated', 'reportDate',
+               'summaryGenerated',
+               'lastImageUrl', 'lastImageBase64', 'imageUrls', 'imageAnalysis',
+               'imageAnalysisDate', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'id', 'name', 'age', 'gender', 'risk', 'riskScore',
+               'sessions', 'createdAt', 'updatedAt'
+             ]) &&
+             data.id is string && data.id == patientId &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+             data.age is number && data.age >= 1 && data.age <= 120 &&
+             data.gender is string && data.gender.size() > 0 && data.gender.size() <= 30 &&
+             data.risk in ['Low', 'Medium', 'High'] &&
+             data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100 &&
+             data.sessions is number && data.sessions >= 0 && data.sessions <= 500 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             // Optional demographics & history
+             isOptionalNullableString(data, 'contact', 30) &&
+             isOptionalNullableString(data, 'altContact', 30) &&
+             isOptionalNullableString(data, 'systemicHealth', 120) &&
+             isOptionalNullableString(data, 'smokingStatus', 60) &&
+             isOptionalNullableString(data, 'alcoholConsumption', 60) &&
+             isOptionalNullableString(data, 'medicationHistory', 500) &&
+             isOptionalNullableString(data, 'nutrition', 120) &&
+             isOptionalNullableString(data, 'oralHygiene', 120) &&
+             isOptionalNullableString(data, 'previousTreatment', 500) &&
+             isOptionalNullableString(data, 'lastVisit', 40) &&
+             // Optional periodontal fields
+             (!('pocketDepth' in data) || data.pocketDepth == null ||
+              (data.pocketDepth is string && data.pocketDepth.size() <= 40) ||
+              (data.pocketDepth is number && data.pocketDepth >= 0 && data.pocketDepth <= 20)) &&
+             (!('boneLoss' in data) || data.boneLoss == null ||
+              (data.boneLoss is string && data.boneLoss.size() <= 40) ||
+              (data.boneLoss is number && data.boneLoss >= 0 && data.boneLoss <= 100)) &&
+             isOptionalNullableString(data, 'defectType', 120) &&
+             isOptionalNullableString(data, 'biotype', 120) &&
+             isOptionalNullableString(data, 'bleedingOnProbing', 60) &&
+             isOptionalNullableString(data, 'furcationInvolvement', 60) &&
+             isOptionalNullableString(data, 'mobilityGrade', 60) &&
+             isOptionalNullableString(data, 'procedureType', 120) &&
+             isOptionalNullableString(data, 'laserType', 120) &&
+             // Optional clinical & AI prediction fields
+             isOptionalNullableString(data, 'diseaseSeverity', 60) &&
+             isOptionalNullableNumberRange(data, 'healingScore', 0, 100) &&
+             isOptionalNullableString(data, 'healingRate', 60) &&
+             isOptionalNullableNumberRange(data, 'estimatedWeeks', 0, 104) &&
+             isOptionalNullableNumberRange(data, 'recommendedSessions', 0, 100) &&
+             (!('recommendations' in data) || data.recommendations == null ||
+              isValidStringList(data.recommendations, 20, 500)) &&
+             (!('laserParameters' in data) || data.laserParameters == null ||
+              isValidLaserParameters(data.laserParameters)) &&
+             isOptionalNullableString(data, 'wavelength', 40) &&
+             isOptionalNullableString(data, 'power', 40) &&
+             isOptionalNullableString(data, 'beamType', 60) &&
+             isOptionalNullableString(data, 'spotSize', 40) &&
+             isOptionalNullableNumberRange(data, 'exposureSeconds', 0, 3600) &&
+             isOptionalNullableString(data, 'applicationMode', 120) &&
+             isOptionalNullableString(data, 'deviceEfficiency', 40) &&
+             isOptionalNullableString(data, 'targetDepth', 40) &&
+             isOptionalNullableString(data, 'energy', 40) &&
+             isOptionalNullableString(data, 'fluence', 40) &&
+             // Optional workflow flags & image fields
+             isOptionalNullableBool(data, 'explanationViewed') &&
+             isOptionalNullableBool(data, 'treatmentReportGenerated') &&
+             isOptionalNullableString(data, 'reportDate', 40) &&
+             isOptionalNullableBool(data, 'summaryGenerated') &&
+             (!('lastImageUrl' in data) || data.lastImageUrl == null ||
+              isValidUrl(data.lastImageUrl)) &&
+             isOptionalNullableString(data, 'lastImageBase64', 960000) &&
+             (!('imageUrls' in data) || data.imageUrls == null ||
+              isValidUrlList(data.imageUrls, 50)) &&
+             isOptionalNullableString(data, 'imageAnalysis', 20000) &&
+             isOptionalNullableString(data, 'imageAnalysisDate', 40);
+    }
+
+    function isValidSession(data, patientId, sessionId) {
+      return hasNoPasswordField(data) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'patientId', 'timestamp', 'date', 'sessionNumber',
+               'procedure', 'laserType', 'wavelength', 'power', 'beamType',
+               'spotSize', 'exposureSeconds', 'applicationMode',
+               'deviceEfficiency', 'targetDepth', 'energy', 'fluence', 'notes'
+             ]) &&
+             hasRequiredFields(data, ['id', 'patientId', 'timestamp']) &&
+             data.id is string && data.id == sessionId &&
+             data.patientId is string && data.patientId == patientId &&
+             data.timestamp is timestamp &&
+             isOptionalNullableString(data, 'date', 40) &&
+             isOptionalNullableNumberRange(data, 'sessionNumber', 1, 1000) &&
+             isOptionalNullableString(data, 'procedure', 120) &&
+             isOptionalNullableString(data, 'laserType', 120) &&
+             isOptionalNullableString(data, 'wavelength', 40) &&
+             isOptionalNullableString(data, 'power', 40) &&
+             isOptionalNullableString(data, 'beamType', 60) &&
+             isOptionalNullableString(data, 'spotSize', 40) &&
+             isOptionalNullableNumberRange(data, 'exposureSeconds', 0, 3600) &&
+             isOptionalNullableString(data, 'applicationMode', 120) &&
+             isOptionalNullableString(data, 'deviceEfficiency', 40) &&
+             isOptionalNullableString(data, 'targetDepth', 40) &&
+             isOptionalNullableString(data, 'energy', 40) &&
+             isOptionalNullableString(data, 'fluence', 40) &&
+             isOptionalNullableString(data, 'notes', 2000);
+    }
+
+    function isValidAnalysis(data, patientId, analysisId) {
+      return hasNoPasswordField(data) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'patientId', 'timestamp', 'type', 'date',
+               'diseaseSeverity', 'healingRate', 'estimatedWeeks',
+               'recommendedSessions', 'healingScore', 'riskFactors',
+               'recommendations', 'laserParameters',
+               'imageUrl', 'imageBase64', 'report', 'note'
+             ]) &&
+             hasRequiredFields(data, ['id', 'patientId', 'timestamp']) &&
+             data.id is string && data.id == analysisId &&
+             data.patientId is string && data.patientId == patientId &&
+             data.timestamp is timestamp &&
+             isOptionalNullableString(data, 'type', 60) &&
+             isOptionalNullableString(data, 'date', 40) &&
+             isOptionalNullableString(data, 'diseaseSeverity', 60) &&
+             isOptionalNullableString(data, 'healingRate', 60) &&
+             isOptionalNullableNumberRange(data, 'estimatedWeeks', 0, 104) &&
+             isOptionalNullableNumberRange(data, 'recommendedSessions', 0, 100) &&
+             isOptionalNullableNumberRange(data, 'healingScore', 0, 100) &&
+             (!('riskFactors' in data) || data.riskFactors == null ||
+              isValidStringList(data.riskFactors, 20, 500)) &&
+             (!('recommendations' in data) || data.recommendations == null ||
+              isValidStringList(data.recommendations, 20, 500)) &&
+             (!('laserParameters' in data) || data.laserParameters == null ||
+              isValidLaserParameters(data.laserParameters)) &&
+             (!('imageUrl' in data) || data.imageUrl == null ||
+              isValidUrl(data.imageUrl)) &&
+             isOptionalNullableString(data, 'imageBase64', 960000) &&
+             isOptionalNullableString(data, 'report', 20000) &&
+             isOptionalNullableString(data, 'note', 1000);
+    }
+
+    // ---------------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------------
+
+    match /users/{uid} {
+      allow read: if isVerifiedDoctor(uid);
+
+      allow create: if isVerifiedDoctor(uid) &&
+                       isValidUserProfile(request.resource.data, uid) &&
+                       hasRequiredFields(request.resource.data, [
+                         'uid', 'name', 'email', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.name.size() > 0 &&
+                       request.resource.data.email.size() > 0;
+
+      allow update: if isVerifiedDoctor(uid) &&
+                       isValidUserProfile(request.resource.data, uid) &&
+                       (!('createdAt' in resource.data) ||
+                        request.resource.data.createdAt == resource.data.createdAt) &&
+                       (!('uid' in resource.data) ||
+                        request.resource.data.uid == resource.data.uid) &&
+                       (!('role' in resource.data) ||
+                        request.resource.data.role == resource.data.role);
+
+      allow delete: if false;
+
+      match /patients/{patientId} {
+        allow read: if isVerifiedDoctor(uid);
+
+        allow create: if isVerifiedDoctor(uid) &&
+                         isValidPatient(request.resource.data, patientId);
+
+        allow update: if isVerifiedDoctor(uid) &&
+                         isValidPatient(request.resource.data, patientId) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+
+        allow delete: if isVerifiedDoctor(uid);
+
+        match /sessions/{sessionId} {
+          allow read: if isVerifiedDoctor(uid);
+
+          allow create: if isVerifiedDoctor(uid) &&
+                           isValidSession(request.resource.data, patientId, sessionId);
+
+          allow update: if false;
+
+          allow delete: if isVerifiedDoctor(uid);
+        }
+
+        match /analyses/{analysisId} {
+          allow read: if isVerifiedDoctor(uid);
+
+          allow create: if isVerifiedDoctor(uid) &&
+                           isValidAnalysis(request.resource.data, patientId, analysisId);
+
+          allow update: if false;
+
+          allow delete: if isVerifiedDoctor(uid);
+        }
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

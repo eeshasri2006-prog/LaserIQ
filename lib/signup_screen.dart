@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'patient_storage.dart';
+import 'responsive_shell.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -9,27 +11,27 @@ class SignupScreen extends StatefulWidget {
 }
 
 class _SignupScreenState extends State<SignupScreen> {
-
-  final TextEditingController nameController =
-      TextEditingController();
-
-  final TextEditingController emailController =
-      TextEditingController();
-
-  final TextEditingController phoneController =
-      TextEditingController();
-
-  final TextEditingController passwordController =
-      TextEditingController();
-
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController emailController = TextEditingController();
+  final TextEditingController phoneController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
   final TextEditingController confirmPasswordController =
       TextEditingController();
 
   bool obscurePassword = true;
   bool isLoading = false;
 
-  Future<void> _signup() async {
+  @override
+  void dispose() {
+    nameController.dispose();
+    emailController.dispose();
+    phoneController.dispose();
+    passwordController.dispose();
+    confirmPasswordController.dispose();
+    super.dispose();
+  }
 
+  Future<void> _signup() async {
     if (nameController.text.trim().isEmpty ||
         emailController.text.trim().isEmpty ||
         phoneController.text.trim().isEmpty ||
@@ -68,23 +70,23 @@ class _SignupScreenState extends State<SignupScreen> {
     setState(() => isLoading = true);
 
     try {
-      final userCredential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(
+      final userCredential =
+          await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
       );
 
-      await userCredential.user?.updateDisplayName(
-          nameController.text.trim());
-
+      await userCredential.user?.updateDisplayName(nameController.text.trim());
+      PatientStorage.pendingPhone = phoneController.text.trim();
       await userCredential.user?.sendEmailVerification();
 
+      if (!mounted) return;
       setState(() => isLoading = false);
 
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (context) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -109,7 +111,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 ),
               ),
               onPressed: () {
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
                 Navigator.pop(context);
               },
               child: const Text(
@@ -120,8 +122,8 @@ class _SignupScreenState extends State<SignupScreen> {
           ],
         ),
       );
-
     } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
       setState(() => isLoading = false);
       String message = 'Signup failed';
       if (e.code == 'email-already-in-use') {
@@ -140,135 +142,133 @@ class _SignupScreenState extends State<SignupScreen> {
     }
   }
 
+  Widget _buildFormFields() {
+    return Column(
+      children: [
+        buildField(
+          controller: nameController,
+          label: 'Full Name',
+          icon: Icons.person,
+        ),
+        const SizedBox(height: 16),
+        buildField(
+          controller: emailController,
+          label: 'Email',
+          icon: Icons.email,
+          keyboardType: TextInputType.emailAddress,
+        ),
+        const SizedBox(height: 16),
+        buildField(
+          controller: phoneController,
+          label: 'Phone Number',
+          icon: Icons.phone,
+          keyboardType: TextInputType.phone,
+        ),
+        const SizedBox(height: 16),
+        buildField(
+          controller: passwordController,
+          label: 'Password',
+          icon: Icons.lock,
+          obscure: obscurePassword,
+        ),
+        const SizedBox(height: 16),
+        buildField(
+          controller: confirmPasswordController,
+          label: 'Confirm Password',
+          icon: Icons.lock_outline,
+          obscure: obscurePassword,
+        ),
+        const SizedBox(height: 10),
+
+        /// SHOW/HIDE PASSWORD
+        Row(
+          children: [
+            Checkbox(
+              value: !obscurePassword,
+              onChanged: (val) {
+                setState(() {
+                  obscurePassword = !obscurePassword;
+                });
+              },
+              activeColor: Colors.blue,
+            ),
+            const Text('Show Password'),
+          ],
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.blue,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: isLoading ? null : _signup,
+            child: isLoading
+                ? const CircularProgressIndicator(color: Colors.white)
+                : const Text(
+                    'Create Account',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text('Already have an account? '),
+            GestureDetector(
+              onTap: () => Navigator.pop(context),
+              child: const Text(
+                'Login',
+                style: TextStyle(
+                  color: Colors.blue,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-
-    return Scaffold(
+    final mobileScaffold = Scaffold(
       backgroundColor: Colors.grey.shade200,
-
       appBar: AppBar(
         backgroundColor: Colors.blue,
         title: const Text(
-          "Create Account",
+          'Create Account',
           style: TextStyle(color: Colors.white),
         ),
       ),
-
       body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(20),
-
           child: Column(
             children: [
-
               const SizedBox(height: 20),
-
-              buildField(
-                controller: nameController,
-                label: "Full Name",
-                icon: Icons.person,
-              ),
-
-              const SizedBox(height: 20),
-
-              buildField(
-                controller: emailController,
-                label: "Email",
-                icon: Icons.email,
-              ),
-
-              const SizedBox(height: 20),
-
-              buildField(
-                controller: phoneController,
-                label: "Phone Number",
-                icon: Icons.phone,
-                keyboardType: TextInputType.phone,
-              ),
-
-              const SizedBox(height: 20),
-
-              buildField(
-                controller: passwordController,
-                label: "Password",
-                icon: Icons.lock,
-                obscure: obscurePassword,
-              ),
-
-              const SizedBox(height: 20),
-
-              buildField(
-                controller: confirmPasswordController,
-                label: "Confirm Password",
-                icon: Icons.lock_outline,
-                obscure: obscurePassword,
-              ),
-
-              const SizedBox(height: 10),
-
-              /// SHOW/HIDE PASSWORD
-              Row(
-                children: [
-                  Checkbox(
-                    value: !obscurePassword,
-                    onChanged: (val) {
-                      setState(() {
-                        obscurePassword = !obscurePassword;
-                      });
-                    },
-                    activeColor: Colors.blue,
-                  ),
-                  const Text('Show Password'),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                  ),
-                  onPressed: isLoading ? null : _signup,
-                  child: isLoading
-                      ? const CircularProgressIndicator(
-                          color: Colors.white)
-                      : const Text(
-                          "Create Account",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                          ),
-                        ),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('Already have an account? '),
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: const Text(
-                      'Login',
-                      style: TextStyle(
-                        color: Colors.blue,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
+              _buildFormFields(),
               const SizedBox(height: 30),
             ],
           ),
         ),
       ),
+    );
+
+    return WebAuthShell(
+      mobileScaffold: mobileScaffold,
+      headerTitle: 'Create Account',
+      headerSubtitle: 'Register as a verified clinician on Laser IQ',
+      formContent: _buildFormFields(),
     );
   }
 

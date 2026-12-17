@@ -1,0 +1,9 @@
+{
+  "name": "laseriq-security-automation",
+  "version": "1.0.0",
+  "description": "Multi-stack backend discovery, SAST, DAST, and Markdown/Excel security report generator",
+  "private": true,
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}

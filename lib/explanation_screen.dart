@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'patient_search_widget.dart';
 import 'patient_storage.dart';
+import 'patient_analysis.dart';
+import 'responsive_shell.dart';
 
 class ExplanationScreen extends StatefulWidget {
   const ExplanationScreen({super.key});
@@ -11,33 +13,169 @@ class ExplanationScreen extends StatefulWidget {
 
 class _ExplanationScreenState extends State<ExplanationScreen> {
   Map<String, dynamic>? selectedPatient;
+  HealingAnalysis? analysis;
   int selectedIndex = -1;
+  bool isSaving = false;
 
-  void _save() {
-    if (selectedPatient == null || selectedPatient!.isEmpty) {
+  void _onPatientSelected(Map<String, dynamic> p) {
+    if (p.isEmpty) {
+      setState(() {
+        selectedPatient = null;
+        analysis = null;
+      });
+      return;
+    }
+    setState(() {
+      selectedPatient = p;
+      analysis = analyzePatient(p);
+    });
+  }
+
+  Future<void> _save() async {
+    if (selectedPatient == null || analysis == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select a patient first')),
       );
       return;
     }
 
-    PatientStorage.updatePatient(selectedPatient!['name'], {
-      'explanationViewed': true,
-    });
+    final key =
+        (selectedPatient!['id'] ?? selectedPatient!['name']).toString();
+    setState(() => isSaving = true);
+    try {
+      await PatientStorage.updatePatient(key, {
+        'explanationViewed': true,
+      });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Explanation saved for patient!'),
-        backgroundColor: Colors.green,
-      ),
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Explanation saved for patient!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save explanation: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Widget _buildBody() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        sectionTitle('Select Patient'),
+        PatientSearchWidget(
+          onPatientSelected: _onPatientSelected,
+        ),
+        const SizedBox(height: 24),
+        if (analysis == null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Text(
+              'Select a patient to view their personalized explanation.',
+              style: TextStyle(color: Colors.black54),
+            ),
+          )
+        else ...[
+          explanationCard(
+            index: 0,
+            title: 'Patient Risk Factors',
+            icon: Icons.warning_amber_rounded,
+            color: Colors.orange,
+            content:
+                '${analysis!.riskFactors.join('\n\n')}\n\n'
+                'Impact:\nHigher risk scores reduce predicted healing '
+                'rate and may require lower energy doses or additional sessions.',
+          ),
+          explanationCard(
+            index: 1,
+            title: 'Disease Severity Impact',
+            icon: Icons.health_and_safety,
+            color: Colors.red,
+            content:
+                'Overall severity classified as: ${analysis!.severity}.\n\n'
+                '${analysis!.severity == 'Severe' ? 'Significant bone loss and/or deep periodontal pockets may delay tissue regeneration. Advanced periodontal involvement increases treatment duration and reduces healing efficiency.' : analysis!.severity == 'Moderate' ? 'Moderate periodontal involvement present. Healing is expected to proceed steadily with standard monitoring.' : 'Mild periodontal involvement. Favorable healing conditions expected.'}\n\n'
+                'Expected healing rate: ${analysis!.healingRate}, over approximately ${analysis!.estimatedWeeks} weeks across ${analysis!.sessions} sessions.',
+          ),
+          explanationCard(
+            index: 2,
+            title: 'Dosage Adjustments',
+            icon: Icons.tune,
+            color: Colors.blue,
+            content:
+                'This patient is classified as ${analysis!.severity}, so the AI selected: '
+                '${analysis!.severity == 'Severe' ? 'Higher energy with controlled exposure' : analysis!.severity == 'Moderate' ? 'Medium energy dosage' : 'Lower energy dosage'}.\n\n'
+                'Reference scale:\n'
+                '• Mild Cases → Lower Energy\n'
+                '• Moderate Cases → Medium Energy\n'
+                '• Severe Cases → Higher Energy with controlled exposure',
+          ),
+          explanationCard(
+            index: 3,
+            title: 'Safety Constraints',
+            icon: Icons.security,
+            color: Colors.green,
+            content:
+                'Recommended Safety Limits for this patient:\n\n'
+                '• Exposure Time Per Site: ${analysis!.severity == 'Severe' ? '45-60' : analysis!.severity == 'Moderate' ? '35-45' : '20-30'} seconds\n\n'
+                '• Minimum Interval Between Sessions: 5-7 days\n\n'
+                '• Avoid overheating tissue\n\n'
+                '• Monitor tissue response after every session',
+          ),
+        ],
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.blue,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            onPressed: isSaving ? null : _save,
+            icon: isSaving
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.save, color: Colors.white),
+            label: Text(
+              isSaving ? 'Saving...' : 'Save Explanation',
+              style: const TextStyle(
+                fontSize: 18,
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 30),
+      ],
     );
-
-    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final mobileScaffold = Scaffold(
       backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
         backgroundColor: Colors.blue,
@@ -49,98 +187,17 @@ class _ExplanationScreenState extends State<ExplanationScreen> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-
-            sectionTitle('Select Patient'),
-            PatientSearchWidget(
-              onPatientSelected: (p) =>
-                  setState(() => selectedPatient = p),
-            ),
-
-            const SizedBox(height: 24),
-
-            explanationCard(
-              index: 0,
-              title: 'Patient Risk Factors',
-              icon: Icons.warning_amber_rounded,
-              color: Colors.orange,
-              content:
-                  'No significant risk factors identified.\n\n'
-                  'Patient has favorable healing conditions.\n\n'
-                  'Impact:\nHigher risk scores reduce predicted healing '
-                  'rate and may require lower energy doses or additional sessions.',
-            ),
-
-            explanationCard(
-              index: 1,
-              title: 'Disease Severity Impact',
-              icon: Icons.health_and_safety,
-              color: Colors.red,
-              content:
-                  'Severe bone loss and deep periodontal pockets may '
-                  'delay tissue regeneration.\n\n'
-                  'Advanced periodontal involvement can increase treatment '
-                  'duration and reduce healing efficiency.\n\n'
-                  'AI recommends closer monitoring for severe defects.',
-            ),
-
-            explanationCard(
-              index: 2,
-              title: 'Dosage Adjustments',
-              icon: Icons.tune,
-              color: Colors.blue,
-              content:
-                  'Recommended dosage adjustments based on tissue severity:\n\n'
-                  '• Mild Cases → Lower Energy\n'
-                  '• Moderate Cases → Medium Energy\n'
-                  '• Severe Cases → Higher Energy with controlled exposure\n\n'
-                  'AI dynamically optimizes fluence and exposure time.',
-            ),
-
-            explanationCard(
-              index: 3,
-              title: 'Safety Constraints',
-              icon: Icons.security,
-              color: Colors.green,
-              content:
-                  'Recommended Safety Limits:\n\n'
-                  '• Exposure Time Per Site: 30–60 seconds\n\n'
-                  '• Minimum Interval Between Sessions: 5–7 days\n\n'
-                  '• Avoid overheating tissue\n\n'
-                  '• Monitor tissue response after every session',
-            ),
-
-            const SizedBox(height: 24),
-
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: _save,
-                icon: const Icon(Icons.save, color: Colors.white),
-                label: const Text(
-                  'Save Explanation',
-                  style: TextStyle(
-                    fontSize: 18,
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 30),
-          ],
-        ),
+        child: _buildBody(),
       ),
+    );
+
+    return WebAppShell(
+      title: 'Explanation',
+      activeSection: WebNavSection.reports,
+      maxWidth: 880,
+      showBackButton: true,
+      mobileScaffold: mobileScaffold,
+      webBody: _buildBody(),
     );
   }
 

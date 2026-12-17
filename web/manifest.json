@@ -1,12 +1,12 @@
 {
-    "name": "laseriq_app",
-    "short_name": "laseriq_app",
+    "name": "Laser IQ",
+    "short_name": "Laser IQ",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#1565C0",
+    "theme_color": "#2196F3",
+    "description": "Smart healthcare system for periodontal patients and Low-Level Laser Therapy (LLLT) session planning.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'patient_storage.dart';
-
+import 'responsive_shell.dart';
 
 class SettingsStorage {
   static String doctorName = '';
   static String clinicName = '';
   static String contactNumber = '';
-  static bool darkMode = false;
   static bool notifications = true;
 }
 
@@ -21,11 +20,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int? expandedIndex;
 
   @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final profile = await PatientStorage.getUserProfile();
+      if (profile != null && mounted) {
+        setState(() {
+          SettingsStorage.doctorName = (profile['name'] ?? '').toString();
+          SettingsStorage.clinicName =
+              (profile['clinicName'] ?? '').toString();
+          SettingsStorage.contactNumber = (profile['phone'] ?? '').toString();
+          SettingsStorage.notifications =
+              profile['notifications'] as bool? ?? true;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Widget _buildBody() {
+    return Column(
+      children: [
+        _settingsTile(
+          index: 0,
+          icon: Icons.person,
+          color: Colors.blue,
+          title: 'Personal Details',
+          subtitle: 'Doctor name, clinic, contact',
+          child: _PersonalDetailsExpanded(
+            onSaved: () => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 14),
+        _settingsTile(
+          index: 1,
+          icon: Icons.tune,
+          color: Colors.teal,
+          title: 'App Preferences',
+          subtitle: 'Notifications',
+          child: _AppPreferencesExpanded(
+            onChanged: () => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 14),
+        _settingsTile(
+          index: 2,
+          icon: Icons.storage,
+          color: Colors.orange,
+          title: 'Data & Storage',
+          subtitle: 'Clear data, storage info',
+          child: _DataStorageExpanded(
+            onCleared: () => setState(() {}),
+          ),
+        ),
+        const SizedBox(height: 14),
+        _settingsTile(
+          index: 3,
+          icon: Icons.info_outline,
+          color: Colors.purple,
+          title: 'About',
+          subtitle: 'Version, developer, support',
+          child: const _AboutExpanded(),
+        ),
+        const SizedBox(height: 30),
+      ],
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: SettingsStorage.darkMode
-          ? Colors.grey.shade900
-          : Colors.grey.shade100,
+    final mobileScaffold = Scaffold(
+      backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
         backgroundColor: Colors.blue,
         title: const Text(
@@ -36,60 +104,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _settingsTile(
-              index: 0,
-              icon: Icons.person,
-              color: Colors.blue,
-              title: 'Personal Details',
-              subtitle: 'Doctor name, clinic, contact',
-              child: _PersonalDetailsExpanded(
-                onSaved: () => setState(() {}),
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            _settingsTile(
-              index: 1,
-              icon: Icons.tune,
-              color: Colors.teal,
-              title: 'App Preferences',
-              subtitle: 'Dark mode, notifications',
-              child: _AppPreferencesExpanded(
-                onChanged: () => setState(() {}),
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            _settingsTile(
-              index: 2,
-              icon: Icons.storage,
-              color: Colors.orange,
-              title: 'Data & Storage',
-              subtitle: 'Clear data, storage info',
-              child: _DataStorageExpanded(
-                onCleared: () => setState(() {}),
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            _settingsTile(
-              index: 3,
-              icon: Icons.info_outline,
-              color: Colors.purple,
-              title: 'About',
-              subtitle: 'Version, developer, support',
-              child: const _AboutExpanded(),
-            ),
-
-            const SizedBox(height: 30),
-          ],
-        ),
+        child: _buildBody(),
       ),
+    );
+
+    return WebAppShell(
+      title: 'Settings',
+      activeSection: WebNavSection.settings,
+      maxWidth: 820,
+      showBackButton: false,
+      mobileScaffold: mobileScaffold,
+      webBody: _buildBody(),
     );
   }
 
@@ -102,11 +127,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required Widget child,
   }) {
     final bool isExpanded = expandedIndex == index;
-    final bool isDark = SettingsStorage.darkMode;
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? Colors.grey.shade800 : Colors.white,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -140,20 +164,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         Text(
                           title,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : Colors.black87,
+                            color: Colors.black87,
                           ),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           subtitle,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 12,
-                            color: isDark
-                                ? Colors.grey.shade400
-                                : Colors.grey,
+                            color: Colors.grey,
                           ),
                         ),
                       ],
@@ -172,9 +194,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (isExpanded)
             Container(
               decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.grey.shade800
-                    : Colors.grey.shade50,
+                color: Colors.grey.shade50,
                 borderRadius: const BorderRadius.only(
                   bottomLeft: Radius.circular(18),
                   bottomRight: Radius.circular(18),
@@ -200,9 +220,9 @@ class _PersonalDetailsExpanded extends StatefulWidget {
       _PersonalDetailsExpandedState();
 }
 
-class _PersonalDetailsExpandedState
-    extends State<_PersonalDetailsExpanded> {
+class _PersonalDetailsExpandedState extends State<_PersonalDetailsExpanded> {
   bool isEditing = false;
+  bool isSaving = false;
 
   late TextEditingController doctorController;
   late TextEditingController clinicController;
@@ -211,31 +231,73 @@ class _PersonalDetailsExpandedState
   @override
   void initState() {
     super.initState();
-    doctorController =
-        TextEditingController(text: SettingsStorage.doctorName);
-    clinicController =
-        TextEditingController(text: SettingsStorage.clinicName);
+    doctorController = TextEditingController(text: SettingsStorage.doctorName);
+    clinicController = TextEditingController(text: SettingsStorage.clinicName);
     contactController =
         TextEditingController(text: SettingsStorage.contactNumber);
   }
 
-  void _save() {
-    SettingsStorage.doctorName = doctorController.text.trim();
-    SettingsStorage.clinicName = clinicController.text.trim();
-    SettingsStorage.contactNumber = contactController.text.trim();
-    setState(() => isEditing = false);
-    widget.onSaved();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Profile saved!'),
-        backgroundColor: Colors.green,
-      ),
-    );
+  @override
+  void didUpdateWidget(covariant _PersonalDetailsExpanded oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!isEditing) {
+      doctorController.text = SettingsStorage.doctorName;
+      clinicController.text = SettingsStorage.clinicName;
+      contactController.text = SettingsStorage.contactNumber;
+    }
+  }
+
+  @override
+  void dispose() {
+    doctorController.dispose();
+    clinicController.dispose();
+    contactController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = doctorController.text.trim();
+    final clinic = clinicController.text.trim();
+    final contact = contactController.text.trim();
+
+    setState(() => isSaving = true);
+    try {
+      await PatientStorage.updateUserProfile({
+        'name': name,
+        'clinicName': clinic,
+        'phone': contact,
+      });
+
+      SettingsStorage.doctorName = name;
+      SettingsStorage.clinicName = clinic;
+      SettingsStorage.contactNumber = contact;
+
+      if (!mounted) return;
+      setState(() {
+        isEditing = false;
+        isSaving = false;
+      });
+      widget.onSaved();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile saved!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save profile: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool isDark = SettingsStorage.darkMode;
     final bool hasData = SettingsStorage.doctorName.isNotEmpty;
 
     return Padding(
@@ -245,14 +307,18 @@ class _PersonalDetailsExpandedState
         children: [
           Divider(color: Colors.grey.shade200),
           const SizedBox(height: 8),
-
           if (!isEditing && hasData) ...[
-            _infoRow(Icons.person, 'Doctor',
-                'Dr. ${SettingsStorage.doctorName}', isDark),
-            _infoRow(Icons.local_hospital, 'Clinic',
-                SettingsStorage.clinicName, isDark),
-            _infoRow(Icons.phone, 'Contact',
-                SettingsStorage.contactNumber, isDark),
+            _infoRow(
+              Icons.person,
+              'Doctor',
+              'Dr. ${SettingsStorage.doctorName}',
+            ),
+            _infoRow(
+              Icons.local_hospital,
+              'Clinic',
+              SettingsStorage.clinicName,
+            ),
+            _infoRow(Icons.phone, 'Contact', SettingsStorage.contactNumber),
             const SizedBox(height: 14),
             Align(
               alignment: Alignment.centerRight,
@@ -264,12 +330,14 @@ class _PersonalDetailsExpandedState
               ),
             ),
           ],
-
           if (isEditing || !hasData) ...[
             _buildField(doctorController, 'Doctor Name', Icons.person),
             const SizedBox(height: 12),
-            _buildField(clinicController, 'Clinic Name',
-                Icons.local_hospital),
+            _buildField(
+              clinicController,
+              'Clinic Name',
+              Icons.local_hospital,
+            ),
             const SizedBox(height: 12),
             _buildField(
               contactController,
@@ -288,12 +356,14 @@ class _PersonalDetailsExpandedState
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: _save,
+                onPressed: isSaving ? null : _save,
                 icon: const Icon(Icons.save, color: Colors.white),
-                label: const Text(
-                  'Save',
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold),
+                label: Text(
+                  isSaving ? 'Saving...' : 'Save',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -303,8 +373,7 @@ class _PersonalDetailsExpandedState
     );
   }
 
-  Widget _infoRow(
-      IconData icon, String label, String value, bool isDark) {
+  Widget _infoRow(IconData icon, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -313,18 +382,15 @@ class _PersonalDetailsExpandedState
           const SizedBox(width: 10),
           Text(
             '$label: ',
-            style: TextStyle(
-              color: isDark ? Colors.grey.shade400 : Colors.grey,
-              fontSize: 14,
-            ),
+            style: const TextStyle(color: Colors.grey, fontSize: 14),
           ),
           Expanded(
             child: Text(
               value,
-              style: TextStyle(
+              style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 14,
-                color: isDark ? Colors.white : Colors.black87,
+                color: Colors.black87,
               ),
             ),
           ),
@@ -368,8 +434,7 @@ class _AppPreferencesExpanded extends StatefulWidget {
       _AppPreferencesExpandedState();
 }
 
-class _AppPreferencesExpandedState
-    extends State<_AppPreferencesExpanded> {
+class _AppPreferencesExpandedState extends State<_AppPreferencesExpanded> {
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -379,64 +444,18 @@ class _AppPreferencesExpandedState
           Divider(color: Colors.grey.shade200),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Dark Mode',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: SettingsStorage.darkMode
-                    ? Colors.white
-                    : Colors.black87,
-              ),
-            ),
-            subtitle: Text(
-              SettingsStorage.darkMode
-                  ? 'App is in dark mode'
-                  : 'App is in light mode',
-              style: TextStyle(
-                color: SettingsStorage.darkMode
-                    ? Colors.grey.shade400
-                    : Colors.grey,
-              ),
-            ),
-            secondary: CircleAvatar(
-              backgroundColor: Colors.grey.shade200,
-              child: Icon(
-                SettingsStorage.darkMode
-                    ? Icons.dark_mode
-                    : Icons.light_mode,
-                color: SettingsStorage.darkMode
-                    ? Colors.black
-                    : Colors.orange,
-              ),
-            ),
-            value: SettingsStorage.darkMode,
-            activeColor: Colors.blue,
-            onChanged: (val) {
-              setState(() => SettingsStorage.darkMode = val);
-              widget.onChanged();
-            },
-          ),
-          Divider(color: Colors.grey.shade200),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
+            title: const Text(
               'Notifications',
               style: TextStyle(
                 fontWeight: FontWeight.w600,
-                color: SettingsStorage.darkMode
-                    ? Colors.white
-                    : Colors.black87,
+                color: Colors.black87,
               ),
             ),
             subtitle: Text(
               SettingsStorage.notifications
                   ? 'Session reminders are on'
                   : 'Notifications are off',
-              style: TextStyle(
-                color: SettingsStorage.darkMode
-                    ? Colors.grey.shade400
-                    : Colors.grey,
-              ),
+              style: const TextStyle(color: Colors.grey),
             ),
             secondary: CircleAvatar(
               backgroundColor: Colors.blue.shade50,
@@ -448,10 +467,13 @@ class _AppPreferencesExpandedState
               ),
             ),
             value: SettingsStorage.notifications,
-            activeColor: Colors.blue,
-            onChanged: (val) {
+            activeThumbColor: Colors.blue,
+            onChanged: (val) async {
               setState(() => SettingsStorage.notifications = val);
               widget.onChanged();
+              try {
+                await PatientStorage.updateUserProfile({'notifications': val});
+              } catch (_) {}
             },
           ),
         ],
@@ -468,32 +490,32 @@ class _DataStorageExpanded extends StatefulWidget {
   const _DataStorageExpanded({required this.onCleared});
 
   @override
-  State<_DataStorageExpanded> createState() =>
-      _DataStorageExpandedState();
+  State<_DataStorageExpanded> createState() => _DataStorageExpandedState();
 }
 
 class _DataStorageExpandedState extends State<_DataStorageExpanded> {
+  bool isClearing = false;
+
   int get patientCount => PatientStorage.patients.length;
 
-  double get usedStorageMB =>
-      (patientCount * 0.012).clamp(0.001, 50.0);
+  double get usedStorageMB => (patientCount * 0.012).clamp(0.001, 50.0);
 
   double get totalStorageMB => 50.0;
 
   void _clearData() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
         title: const Text('Clear All Data'),
         content: const Text(
-          'This will permanently delete all patient records. This cannot be undone.',
+          'This will permanently delete all your patient records from Firestore. This cannot be undone.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
@@ -503,17 +525,30 @@ class _DataStorageExpandedState extends State<_DataStorageExpanded> {
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            onPressed: () {
-              PatientStorage.patients.clear();
-              Navigator.pop(context);
-              setState(() {});
-              widget.onCleared();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('All patient data cleared!'),
-                  backgroundColor: Colors.red,
-                ),
-              );
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              setState(() => isClearing = true);
+              try {
+                await PatientStorage.clearAllPatients();
+                if (!mounted) return;
+                setState(() => isClearing = false);
+                widget.onCleared();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('All patient data cleared!'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              } catch (e) {
+                if (!mounted) return;
+                setState(() => isClearing = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to clear data: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
             },
             child: const Text(
               'Clear',
@@ -527,89 +562,84 @@ class _DataStorageExpandedState extends State<_DataStorageExpanded> {
 
   @override
   Widget build(BuildContext context) {
-    final double percent = usedStorageMB / totalStorageMB;
-    final bool isDark = SettingsStorage.darkMode;
+    return ValueListenableBuilder<List<Map<String, dynamic>>>(
+      valueListenable: PatientStorage.patientsNotifier,
+      builder: (context, _, _) {
+        final double percent = usedStorageMB / totalStorageMB;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Divider(color: Colors.grey.shade200),
-          const SizedBox(height: 10),
-
-          Text(
-            'App Storage',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-              color: isDark ? Colors.white : Colors.black87,
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: percent,
-              minHeight: 14,
-              backgroundColor: Colors.grey.shade200,
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(Colors.blue),
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Used: ${usedStorageMB.toStringAsFixed(3)} MB',
-                style: const TextStyle(
-                    color: Colors.blue, fontWeight: FontWeight.bold),
+              Divider(color: Colors.grey.shade200),
+              const SizedBox(height: 10),
+              const Text(
+                'App Storage',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: Colors.black87,
+                ),
               ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: LinearProgressIndicator(
+                  value: percent,
+                  minHeight: 14,
+                  backgroundColor: Colors.grey.shade200,
+                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Used: ${usedStorageMB.toStringAsFixed(3)} MB',
+                    style: const TextStyle(
+                      color: Colors.blue,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    'Total: ${totalStorageMB.toStringAsFixed(0)} MB',
+                    style: TextStyle(color: Colors.grey.shade500),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
               Text(
-                'Total: ${totalStorageMB.toStringAsFixed(0)} MB',
-                style: TextStyle(color: Colors.grey.shade500),
+                'Patients stored: $patientCount',
+                style: const TextStyle(fontSize: 13, color: Colors.grey),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red.shade400,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: isClearing ? null : _clearData,
+                  icon: const Icon(Icons.delete_forever, color: Colors.white),
+                  label: Text(
+                    isClearing ? 'Clearing...' : 'Clear All Patient Data',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
-
-          const SizedBox(height: 6),
-
-          Text(
-            'Patients stored: $patientCount',
-            style: TextStyle(
-              fontSize: 13,
-              color: isDark ? Colors.grey.shade400 : Colors.grey,
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red.shade400,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: _clearData,
-              icon: const Icon(Icons.delete_forever, color: Colors.white),
-              label: const Text(
-                'Clear All Patient Data',
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -629,21 +659,32 @@ class _AboutExpanded extends StatelessWidget {
           Divider(color: Colors.grey.shade200),
           _aboutRow(Icons.apps, Colors.blue, 'App Version', 'LaserIQ v1.0.0'),
           Divider(color: Colors.grey.shade100),
-          _aboutRow(Icons.code, Colors.teal, 'Developer',
-              'eeshasrimadhumitham1261.sse@saveetha.com'),
+          _aboutRow(
+            Icons.code,
+            Colors.teal,
+            'Developer',
+            'eeshasrimadhumitham1261.sse@saveetha.com',
+          ),
           Divider(color: Colors.grey.shade100),
-          _aboutRow(Icons.support_agent, Colors.purple, 'Contact Support',
-              'support@laseriq.com'),
+          _aboutRow(
+            Icons.support_agent,
+            Colors.purple,
+            'Contact Support',
+            'support@laseriq.com',
+          ),
           Divider(color: Colors.grey.shade100),
-          _aboutRow(Icons.privacy_tip_outlined, Colors.orange,
-              'Privacy Policy', 'Terms and conditions apply'),
+          _aboutRow(
+            Icons.privacy_tip_outlined,
+            Colors.orange,
+            'Privacy Policy',
+            'Terms and conditions apply',
+          ),
         ],
       ),
     );
   }
 
-  Widget _aboutRow(
-      IconData icon, Color color, String title, String value) {
+  Widget _aboutRow(IconData icon, Color color, String title, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -668,10 +709,7 @@ class _AboutExpanded extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: const TextStyle(
-                    color: Colors.grey,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: Colors.grey, fontSize: 12),
                 ),
               ],
             ),
